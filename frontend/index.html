@@ -1,0 +1,1112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dhanam OCR</title>
+<link rel="icon" type="image/jpeg" href="/dhanam_logo.jpeg" />
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        colors: {
+          navy: { DEFAULT: '#0F172A', 800: '#1E293B', 700: '#334155' },
+          brand: { DEFAULT: '#059669', 600: '#059669', 700: '#047857', 50: '#ECFDF5', 100: '#D1FAE5' },
+          slatebg: '#F8FAFC',
+        },
+        fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'sans-serif'] },
+      },
+    },
+  };
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  body { background: #F8FAFC; }
+  .dz-active { outline: 2px dashed #059669; outline-offset: -4px; background: #ECFDF5 !important; }
+  .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scroll-thin::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 8px; }
+  .checker { background-color: #E2E8F0; background-image: radial-gradient(#CBD5E1 1px, transparent 1px); background-size: 16px 16px; }
+  .field-input:focus { outline: none; box-shadow: 0 0 0 2px #05966955; border-color: #059669; }
+  .spin { animation: spin 0.9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] .chev { transform: rotate(90deg); }
+  .toggle input:checked + span { background: #059669; }
+  .toggle input:checked + span::after { transform: translateX(16px); }
+  .toggle span::after { content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 9999px; background: white; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+  .toggle input:disabled + span { opacity: .45; }
+  .toggle:has(input:disabled) { cursor: not-allowed; }
+  .gview[aria-selected="true"] { background: #fff; color: #0F172A; }
+  .gview[aria-selected="false"] { color: #CBD5E1; }
+  /* Formatted page view: mirrors the photographed page */
+  .gen-page { font-family: Georgia, 'Times New Roman', serif; color: #0F172A; font-size: 15px; line-height: 1.6; }
+  .gen-page h2 { font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 1.3em; font-weight: 700; margin: .4em 0 .55em; color: #0F172A; }
+  .gen-page p { white-space: pre-wrap; margin: 0 0 .9em; }
+  .gen-page table { border-collapse: collapse; margin: .3em 0 1.1em; font-family: Inter, ui-sans-serif, system-ui, sans-serif; font-size: 13px; }
+  .gen-page th { background: #0F172A; color: #fff; font-weight: 600; text-align: left; }
+  .gen-page th, .gen-page td { border: 1px solid #CBD5E1; padding: 5px 10px; vertical-align: top; }
+  .gen-page tbody tr:nth-child(even) td { background: #F8FAFC; }
+  .gen-page .pg-break { display: flex; align-items: center; gap: 8px; color: #94A3B8; font: 11px Inter, sans-serif; margin: 1.2em 0; }
+  .gen-page .pg-break::before, .gen-page .pg-break::after { content: ''; flex: 1; border-top: 1px dashed #CBD5E1; }
+  .gen-page .empty { color: #94A3B8; font-style: italic; }
+</style>
+</head>
+<body class="font-sans text-navy antialiased min-h-screen flex flex-col">
+
+<!-- Header -->
+<header class="bg-navy text-white">
+  <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 justify-between">
+    <div class="flex items-center gap-3">
+      <div class="w-11 h-11 rounded-lg bg-white ring-1 ring-white/20 grid place-items-center overflow-hidden p-0.5">
+        <img src="/dhanam_logo.jpeg" alt="Dhanam Investment and Finance" class="w-full h-full object-contain" />
+      </div>
+      <div>
+        <div class="text-lg font-semibold tracking-tight leading-5">Dhanam <span class="text-emerald-400">OCR</span></div>
+        <div class="text-[11px] text-slate-400">Dhanam Investment and Finance Ltd. · KYC &amp; Financial Document Extraction</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <span id="pill-engine" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/5 ring-1 ring-white/10" title="All OCR runs on this machine's CPU"><span class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>Engine: RapidOCR (Local CPU)</span>
+      <span class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-400/20">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 1l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V4l7-3z" clip-rule="evenodd"/></svg>
+        100% local · in-memory processing
+      </span>
+    </div>
+  </div>
+</header>
+
+<!-- Controls -->
+<section class="bg-white border-b border-slate-200">
+  <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-4 grid gap-4 lg:grid-cols-[220px_1fr_1fr_auto] items-stretch">
+    <div>
+      <label for="doc-type" class="block text-xs font-medium text-slate-500 mb-1">Document type</label>
+      <select id="doc-type" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm field-input">
+        <option value="auto">Auto-Detect</option>
+        <optgroup label="KYC &amp; income (read key fields)">
+          <option value="aadhaar">Aadhaar Card</option>
+          <option value="pan">PAN Card</option>
+          <option value="voter">Voter ID (EPIC)</option>
+          <option value="dl">Driving Licence</option>
+          <option value="passport">Passport</option>
+          <option value="bank_statement">Bank Statement</option>
+          <option value="salary_slip">Salary Slip</option>
+          <option value="cheque">Bank Cheque</option>
+        </optgroup>
+        <optgroup label="Supporting (read a few fields)">
+          <option value="utility_bill">Utility Bill</option>
+          <option value="property_tax">Property Tax Receipt</option>
+          <option value="form16">Form 16</option>
+          <option value="itr_ack">ITR Acknowledgement</option>
+          <option value="gst_cert">GST Certificate</option>
+          <option value="incorporation">Incorporation Certificate</option>
+          <option value="financial">Other Financial Document</option>
+        </optgroup>
+        <optgroup label="No OCR (kept as file)">
+          <option value="photo">Photograph</option>
+          <option value="signature">Signature</option>
+          <option value="rent_agreement">Rent Agreement</option>
+          <option value="moa">MOA</option>
+          <option value="aoa">AOA</option>
+          <option value="partnership_deed">Partnership Deed</option>
+          <option value="llp_agreement">LLP Agreement</option>
+          <option value="board_resolution">Board Resolution</option>
+          <option value="trust_deed">Trust Deed</option>
+          <option value="huf_declaration">HUF Declaration</option>
+          <option value="other_file">Other Document</option>
+        </optgroup>
+        <optgroup label="Any text">
+          <option value="general">General Text / Any Page Photo</option>
+        </optgroup>
+      </select>
+      <p id="doc-type-hint" class="text-[11px] text-slate-400 mt-1">KYC cards · cheques · finance docs · or any page</p>
+    </div>
+
+    <div data-slot="front" class="dropzone relative rounded-xl border border-dashed border-slate-300 bg-slatebg hover:border-brand transition cursor-pointer px-4 py-3 flex items-center gap-3" tabindex="0" role="button" aria-label="Upload front side or document">
+      <input type="file" class="hidden" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" />
+      <div class="w-10 h-10 shrink-0 rounded-lg bg-brand-50 text-brand grid place-items-center">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="text-sm font-medium">Front / Document <span class="text-rose-500">*</span></div>
+        <div class="slot-info text-xs text-slate-500 truncate">Drop JPG, PNG, WEBP or multi-page PDF, or click to browse</div>
+      </div>
+      <button type="button" class="slot-clear hidden text-slate-400 hover:text-rose-600 p-1" title="Remove file" aria-label="Remove front file">
+        <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path d="M6.3 5l3.7 3.7L13.7 5 15 6.3 11.3 10l3.7 3.7-1.3 1.3-3.7-3.7L6.3 15 5 13.7 8.7 10 5 6.3z"/></svg>
+      </button>
+    </div>
+
+    <div data-slot="back" class="dropzone relative rounded-xl border border-dashed border-slate-300 bg-slatebg hover:border-brand transition cursor-pointer px-4 py-3 flex items-center gap-3" tabindex="0" role="button" aria-label="Upload back side">
+      <input type="file" class="hidden" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" />
+      <div class="w-10 h-10 shrink-0 rounded-lg bg-slate-100 text-slate-500 grid place-items-center">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M4 12h16M4 17h10"/></svg>
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="text-sm font-medium">Back side <span class="text-slate-400 font-normal">(optional)</span></div>
+        <div class="slot-info text-xs text-slate-500 truncate">Aadhaar / Voter ID / DL back side</div>
+      </div>
+      <button type="button" class="slot-clear hidden text-slate-400 hover:text-rose-600 p-1" title="Remove file" aria-label="Remove back file">
+        <svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><path d="M6.3 5l3.7 3.7L13.7 5 15 6.3 11.3 10l3.7 3.7-1.3 1.3-3.7-3.7L6.3 15 5 13.7 8.7 10 5 6.3z"/></svg>
+      </button>
+    </div>
+
+    <div class="flex flex-col justify-between gap-2 min-w-[230px]">
+      <div class="grid grid-cols-1 gap-1.5 text-sm">
+        <label class="toggle flex items-center justify-between gap-3 cursor-not-allowed opacity-80" title="Always on (UIDAI): display, logs and exports show only the last 4 digits - XXXX-XXXX-1234">
+          <span class="text-slate-700">UIDAI Aadhaar masking <span class="text-[10px] text-slate-400">(always on)</span></span>
+          <input id="opt-mask" type="checkbox" class="sr-only" checked disabled /><span class="relative w-9 h-5 rounded-full bg-slate-300 transition"></span>
+        </label>
+        <label class="toggle flex items-center justify-between gap-3 cursor-pointer" title="CLAHE adaptive contrast — helps faded or dim photos">
+          <span class="text-slate-700">Contrast enhancement</span>
+          <input id="opt-enhance" type="checkbox" class="sr-only" /><span class="relative w-9 h-5 rounded-full bg-slate-300 transition"></span>
+        </label>
+      </div>
+      <button id="btn-extract" type="button" disabled class="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-brand hover:bg-brand-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-sm font-semibold px-4 py-2.5 shadow-sm transition">
+        <svg id="extract-icon" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+        <span id="extract-label">Extract Data</span>
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- Workspace -->
+<main class="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-4 grid gap-4 lg:grid-cols-2 min-h-0">
+
+  <!-- Left: previewer -->
+  <section class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col min-h-[520px] lg:h-[calc(100vh-250px)] overflow-hidden">
+    <div class="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-slate-200">
+      <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium" role="tablist">
+        <button data-tab="front" class="tab px-3 py-1.5 rounded-md bg-white shadow-sm">Front</button>
+        <button data-tab="back" class="tab px-3 py-1.5 rounded-md text-slate-500">Back</button>
+      </div>
+      <div class="h-5 w-px bg-slate-200 mx-1"></div>
+      <div class="inline-flex items-center gap-1 text-xs">
+        <button id="pg-prev" class="tb-btn" title="Previous page">‹ Prev</button>
+        <span id="pg-info" class="px-1.5 text-slate-500 tabular-nums min-w-[56px] text-center">– / –</span>
+        <button id="pg-next" class="tb-btn" title="Next page">Next ›</button>
+      </div>
+      <div class="h-5 w-px bg-slate-200 mx-1"></div>
+      <div class="inline-flex items-center gap-1 text-xs">
+        <button id="zm-out" class="tb-btn w-8" title="Zoom out">−</button>
+        <span id="zm-info" class="px-1 text-slate-500 tabular-nums w-12 text-center">100%</span>
+        <button id="zm-in" class="tb-btn w-8" title="Zoom in">+</button>
+        <button id="zm-reset" class="tb-btn" title="Fit to width">Reset</button>
+        <button id="rot" class="tb-btn" title="Rotate 90° clockwise (also applied to OCR)">⟳ 90°</button>
+      </div>
+      <div class="ml-auto flex flex-wrap items-center gap-3">
+        <label id="lbl-boxes" class="toggle flex items-center gap-2 text-xs cursor-pointer" title="Available after a General Text extraction">
+          <span class="text-slate-600">Show OCR Bounding Boxes</span>
+          <input id="opt-boxes" type="checkbox" class="sr-only" disabled /><span class="relative w-9 h-5 rounded-full bg-slate-300 transition"></span>
+        </label>
+        <label class="toggle flex items-center gap-2 text-xs cursor-pointer" title="Show the OpenCV-preprocessed image that is sent to OCR">
+          <span class="text-slate-600">Preprocessed view</span>
+          <input id="opt-processed" type="checkbox" class="sr-only" /><span class="relative w-9 h-5 rounded-full bg-slate-300 transition"></span>
+        </label>
+      </div>
+    </div>
+    <div id="viewer" class="dropzone relative flex-1 overflow-auto scroll-thin checker" data-slot="auto">
+      <div id="viewer-empty" class="absolute inset-0 grid place-items-center text-center p-6">
+        <div>
+          <div class="mx-auto w-14 h-14 rounded-2xl bg-white shadow-sm grid place-items-center mb-3">
+            <svg class="w-7 h-7 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.4a1 1 0 00-.3-.7l-5.4-5.4a1 1 0 00-.7-.3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+          </div>
+          <p class="text-sm font-medium text-slate-600">Drop a document here</p>
+          <p class="text-xs text-slate-400 mt-1">PAN · Aadhaar · Voter ID · Bank statements · Sanction letters · GST · Invoices</p>
+        </div>
+      </div>
+      <div id="viewer-loading" class="hidden absolute inset-0 grid place-items-center bg-white/60 z-10">
+        <svg class="w-7 h-7 text-brand spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity=".2"/><path d="M22 12a10 10 0 00-10-10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+      </div>
+      <div class="min-w-full min-h-full grid place-items-center p-4">
+        <canvas id="canvas" class="hidden bg-white shadow-md rounded"></canvas>
+      </div>
+    </div>
+    <div id="viewer-foot" class="px-3 py-1.5 border-t border-slate-200 text-[11px] text-slate-500 flex justify-between gap-2">
+      <span id="foot-file" class="truncate">No file loaded</span>
+      <span id="foot-legend" class="hidden shrink-0 items-center gap-2">
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 border-2 border-emerald-500 inline-block"></i>OCR box</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 bg-indigo-500/30 border border-indigo-500 inline-block"></i>Heading</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 bg-sky-500/20 border border-sky-500 inline-block"></i>Paragraph</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 bg-amber-500/25 border border-amber-500 inline-block"></i>Table</span>
+      </span>
+      <span id="foot-meta" class="shrink-0"></span>
+    </div>
+  </section>
+
+  <!-- Right: results -->
+  <section class="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col min-h-[520px] lg:h-[calc(100vh-250px)] overflow-hidden">
+    <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center gap-2">
+      <h2 class="text-sm font-semibold mr-1">Extracted Data</h2>
+      <div id="badges" class="flex flex-wrap items-center gap-1.5"></div>
+    </div>
+
+    <div class="flex-1 overflow-auto scroll-thin">
+      <div id="result-empty" class="h-full grid place-items-center p-8 text-center">
+        <div class="max-w-sm">
+          <div class="mx-auto w-12 h-12 rounded-xl bg-brand-50 text-brand grid place-items-center mb-3">
+            <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+          </div>
+          <p class="text-sm font-medium text-slate-700">No extraction yet</p>
+          <p class="text-xs text-slate-500 mt-1">Upload a document and click <b>Extract Data</b>. Only the schema fields for the document type are shown here, and you can edit any field before downloading.</p>
+        </div>
+      </div>
+
+      <div id="result-busy" class="hidden h-full grid place-items-center p-8 text-center">
+        <div>
+          <svg class="w-8 h-8 mx-auto text-brand spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" opacity=".2"/><path d="M22 12a10 10 0 00-10-10" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+          <p class="text-sm font-medium mt-3">Reading document…</p>
+          <p id="busy-timer" class="text-xs text-slate-500 mt-1 tabular-nums">0.0 s</p>
+          <p class="text-[11px] text-slate-400 mt-2">CPU OCR takes ~3–10 s per scanned page</p>
+        </div>
+      </div>
+
+      <div id="result" class="hidden p-4 space-y-4">
+        <div id="warnings" class="hidden rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800 space-y-1"></div>
+
+        <div id="general-card" class="hidden rounded-lg border border-slate-200 overflow-hidden">
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2 bg-navy text-white">
+            <div class="inline-flex rounded-md bg-white/10 p-0.5 text-xs font-medium" role="tablist" aria-label="Text view">
+              <button type="button" data-gview="formatted" class="gview px-2.5 py-1 rounded" role="tab">Formatted Page View</button>
+              <button type="button" data-gview="markdown" class="gview px-2.5 py-1 rounded" role="tab">Editable Text / Markdown</button>
+            </div>
+            <span id="gen-layout" class="inline-flex items-center rounded-full bg-indigo-400/20 text-indigo-100 px-2 py-0.5 text-[11px]">Single Column</span>
+            <span id="gen-lines" class="ml-auto inline-flex items-center rounded-full bg-white/10 px-2 py-0.5 text-[11px] tabular-nums">0 lines</span>
+            <span id="gen-words" class="inline-flex items-center rounded-full bg-emerald-500/20 text-emerald-200 px-2 py-0.5 text-[11px] tabular-nums">0 words</span>
+            <button id="btn-copy-text" type="button" class="inline-flex items-center gap-1 rounded-md bg-brand hover:bg-brand-700 px-2.5 py-1 text-xs font-semibold">
+              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h10"/></svg>
+              Copy Text
+            </button>
+          </div>
+          <div id="gen-formatted" class="gen-page bg-white px-6 py-5 min-h-[360px] max-h-[62vh] overflow-auto scroll-thin" aria-label="Formatted page view"></div>
+          <textarea id="gen-text" spellcheck="false" aria-label="Editable text / Markdown" class="hidden field-input block w-full min-h-[360px] max-h-[62vh] resize-y border-0 bg-white px-4 py-3 font-mono text-[13px] leading-6 text-navy" placeholder="No text found — type or paste text here. ## Heading · | a | b | c | tables · blank line = new paragraph"></textarea>
+        </div>
+
+        <div id="item-tabs" class="hidden flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Detected documents"></div>
+
+        <div id="kv-card" class="rounded-lg border border-slate-200 overflow-hidden">
+          <table class="w-full text-sm">
+            <thead class="bg-navy text-white text-xs uppercase tracking-wide">
+              <tr><th class="text-left font-medium px-3 py-2 w-[38%]">Field</th><th class="text-left font-medium px-3 py-2">Value <span class="normal-case text-slate-400 font-normal">(editable)</span></th></tr>
+            </thead>
+            <tbody id="fields" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-500">
+          <span id="edit-status">Fields shown exactly as extracted.</span>
+          <button id="btn-revert" class="hidden text-brand hover:underline">Revert edits</button>
+        </div>
+
+        <details id="raw-drawer" class="rounded-lg border border-slate-200 bg-slatebg">
+          <summary class="cursor-pointer select-none px-3 py-2 text-xs font-medium text-slate-600 flex items-center gap-2">
+            <svg class="chev w-3 h-3 transition" viewBox="0 0 20 20" fill="currentColor"><path d="M7 5l6 5-6 5z"/></svg>
+            Raw OCR Text <span class="text-slate-400 font-normal">(audit / debugging)</span>
+            <button id="btn-copy-raw" type="button" class="ml-auto text-brand hover:underline font-normal">Copy</button>
+          </summary>
+          <pre id="raw-text" class="px-3 pb-3 text-[11px] leading-5 text-slate-700 whitespace-pre-wrap break-words max-h-80 overflow-auto scroll-thin font-mono"></pre>
+        </details>
+      </div>
+    </div>
+
+    <div class="border-t border-slate-200 px-4 py-3 bg-slatebg">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-500 mr-auto">Export verified fields</span>
+        <button data-export="xlsx" disabled class="export-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:border-brand hover:text-brand disabled:opacity-40 disabled:pointer-events-none">
+          <span class="w-5 h-5 rounded bg-emerald-600 text-white text-[9px] font-bold grid place-items-center">XLS</span> Excel
+        </button>
+        <button data-export="pdf" disabled class="export-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:border-brand hover:text-brand disabled:opacity-40 disabled:pointer-events-none">
+          <span class="w-5 h-5 rounded bg-rose-600 text-white text-[9px] font-bold grid place-items-center">PDF</span> PDF
+        </button>
+        <button data-export="docx" disabled class="export-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:border-brand hover:text-brand disabled:opacity-40 disabled:pointer-events-none">
+          <span class="w-5 h-5 rounded bg-blue-600 text-white text-[9px] font-bold grid place-items-center">DOC</span> Word
+        </button>
+        <button data-export="txt" disabled class="export-btn inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:border-brand hover:text-brand disabled:opacity-40 disabled:pointer-events-none">
+          <span class="w-5 h-5 rounded bg-slate-600 text-white text-[9px] font-bold grid place-items-center">TXT</span> Text
+        </button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 hidden max-w-md rounded-lg px-4 py-2.5 text-sm shadow-lg z-50"></div>
+
+<style>
+  .tb-btn { padding: 4px 8px; border-radius: 6px; border: 1px solid #E2E8F0; background: white; color: #334155; }
+  .tb-btn:hover:not(:disabled) { border-color: #059669; color: #059669; }
+  .tb-btn:disabled { opacity: .4; cursor: not-allowed; }
+</style>
+
+<script>
+(() => {
+  'use strict';
+
+  // ------------------------------------------------------------------ setup
+  if (window.pdfjsLib) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const ACCEPT = /\.(jpe?g|png|webp|pdf)$/i;
+  const MAX_MB = 25;
+
+  const blankSlot = () => ({ file: null, kind: null, pages: 1, page: 0, rotation: 0, pdf: null, img: null, url: null });
+  const state = {
+    slots: { front: blankSlot(), back: blankSlot() },
+    active: 'front',
+    zoom: 1,
+    processed: false,
+    busy: false,
+    result: null,       // server response
+    original: null,     // fields as extracted
+    fields: null,       // fields as edited
+    previewCache: new Map(),
+    renderToken: 0,
+  };
+
+  // ---------------------------------------------------------- validators (client mirror)
+  const VD = [[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+  const VP = [[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+  const verhoeff = (s) => { let c = 0; const d = s.split('').reverse(); for (let i = 0; i < d.length; i++) c = VD[c][VP[i % 8][+d[i]]]; return c === 0; };
+  const isAadhaar = (v) => { const d = v.replace(/[\s-]/g, ''); return /^[2-9]\d{11}$/.test(d) && verhoeff(d); };
+  const maskAadhaar = (v) => { if (!v) return v; const d = v.replace(/\D/g, ''); return d.length >= 4 && (d.length === 12 || /[xX*]/.test(v)) ? `XXXX-XXXX-${d.slice(-4)}` : v; };
+  const maskInText = (t) => (t || '').replace(/(?<!\d)([2-9]\d{3})[\s-]?(\d{4})[\s-]?(\d{4})(?!\d)/g, (m, a, b, c) => isAadhaar(a + b + c) ? `XXXX-XXXX-${c}` : m);
+  const GST = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const gstinOk = (g) => { if (!/^[0-3][0-9][A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return false; let t = 0; for (let i = 0; i < 14; i++) { const v = GST.indexOf(g[i]) * (i % 2 ? 2 : 1); t += Math.floor(v / 36) + (v % 36); } return GST[(36 - (t % 36)) % 36] === g[14]; };
+  const VALIDATORS = {
+    pan_number: (v) => /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v.toUpperCase().replace(/\s/g, '')),
+    epic_number: (v) => /^[A-Z]{3}[0-9]{7}$/.test(v.toUpperCase().replace(/\s/g, '')),
+    ifsc_code: (v) => /^[A-Z]{4}0[A-Z0-9]{6}$/.test(v.toUpperCase().replace(/\s/g, '')),
+    gstin: (v) => gstinOk(v.toUpperCase().replace(/\s/g, '')),
+    aadhaar_number: (v) => /^XXXX-XXXX-\d{4}$/i.test(v) || isAadhaar(v),
+    phone_number: (v) => /^(\+?91[\s-]?)?[6-9]\d{9}$/.test(v.replace(/\s/g, '')),
+    dob: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v) || /^(19|20)\d{2}$/.test(v),
+    address: (v) => /[1-9]\d{2}\s?\d{3}/.test(v),
+    pin_code: (v) => /^[1-9]\d{5}$/.test(v.replace(/\s/g, '')),
+    dl_number: (v) => /^[A-Z]{2}\d{2}[A-Z]?(19|20)\d{2}\d{7}$/.test(v.toUpperCase().replace(/[\s-]/g, '')),
+    blood_group: (v) => /^(A|B|AB|O)[+-]$/i.test(v.replace(/\s/g, '')),
+    date_of_issue: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    valid_till: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    account_number: (v) => /^[0-9Xx*]{6,20}$/.test(v.replace(/[\s-]/g, '')),
+    cheque_number: (v) => /^\d{6}$/.test(v.replace(/\s/g, '')),
+    micr_code: (v) => /^[1-9]\d{8}$/.test(v.replace(/\s/g, '')),
+    cheque_date: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    amount_digits: (v) => /\d/.test(v),
+    branch_and_ifsc: (v) => /[A-Z]{4}0[A-Z0-9]{6}/.test(v.toUpperCase()),
+    account_type: (v) => /^(NRE|SB|Regular)$/i.test(v.trim()),
+    crossing_status: (v) => /^(A\/c Payee|Cancelled|Bearer \/ Order)$/i.test(v.trim()),
+    signature_detected: (v) => /^(Yes|No)$/i.test(v.trim()),
+    amount_verified: (v) => /^Matched$/i.test(v.trim()),
+    sanction_or_total_amount: (v) => /\d/.test(v),
+    passport_number: (v) => /^[A-Z][0-9]{7}$/.test(v.toUpperCase().replace(/\s/g, '')),
+    date_of_expiry: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    bill_date: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    filing_date: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    date_of_incorporation: (v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v),
+    employee_pan: (v) => /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v.toUpperCase().replace(/\s/g, '')),
+    employer_tan: (v) => /^[A-Z]{4}[0-9]{5}[A-Z]$/.test(v.toUpperCase().replace(/\s/g, '')),
+    cin: (v) => /^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/.test(v.toUpperCase().replace(/\s/g, '')),
+    acknowledgement_number: (v) => /^\d{15}$/.test(v.replace(/\s/g, '')),
+    assessment_year: (v) => /^(19|20)\d{2}-\d{2}$/.test(v.trim()),
+    gross_salary: (v) => /\d/.test(v), net_salary: (v) => /\d/.test(v), gross_income: (v) => /\d/.test(v),
+    total_income: (v) => /\d/.test(v), average_balance: (v) => /\d/.test(v),
+  };
+  const VALIDATOR_HINT = {
+    passport_number: 'Letter + 7 digits (MRZ-checked)', date_of_expiry: 'DD/MM/YYYY', bill_date: 'DD/MM/YYYY (within 3 months)', filing_date: 'DD/MM/YYYY', date_of_incorporation: 'DD/MM/YYYY', employee_pan: 'Format AAAAA9999A', employer_tan: 'Format AAAA99999A', cin: 'L/U + 5 digits + state + year + type + 6 digits', acknowledgement_number: '15 digits', assessment_year: 'YYYY-YY', gross_salary: 'Amount in ₹', net_salary: 'Amount in ₹', gross_income: 'Amount in ₹', total_income: 'Amount in ₹', average_balance: 'Amount in ₹',
+    pan_number: 'Format AAAAA9999A', epic_number: 'Format AAA9999999', ifsc_code: 'Format AAAA0XXXXXX',
+    gstin: 'GSTIN checksum', aadhaar_number: 'Verhoeff checksum / masked', phone_number: '10-digit mobile',
+    dob: 'DD/MM/YYYY', address: 'Should end with 6-digit PIN', pin_code: '6-digit PIN (first digit 1-9)', dl_number: 'Format SS RR[X] YYYY NNNNNNN', blood_group: 'A+ / B- / AB+ / O-', date_of_issue: 'DD/MM/YYYY', valid_till: 'DD/MM/YYYY', account_number: '9-18 digits', cheque_number: '6 digits (MICR band)', micr_code: '9 digits: city + bank + branch', cheque_date: 'DD/MM/YYYY', amount_digits: 'Amount in ₹', branch_and_ifsc: 'Must include a valid IFSC (AAAA0XXXXXX)', account_type: 'NRE / SB / Regular', crossing_status: 'A/c Payee / Cancelled / Bearer / Order', signature_detected: 'Yes / No', amount_verified: 'Matched = words and ₹ digits agree; otherwise check the cheque', sanction_or_total_amount: 'Numeric amount',
+  };
+  const MULTILINE = new Set(['address']);
+
+  // ---------------------------------------------------------- helpers
+  const fmtSize = (b) => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+  function toast(msg, kind = 'info') {
+    const t = $('#toast');
+    t.textContent = msg;
+    t.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 max-w-md rounded-lg px-4 py-2.5 text-sm shadow-lg z-50 ' +
+      (kind === 'error' ? 'bg-rose-600 text-white' : kind === 'ok' ? 'bg-brand text-white' : 'bg-navy text-white');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => t.classList.add('hidden'), 4200);
+  }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function badge(text, tone) {
+    const tones = {
+      navy: 'bg-navy text-white', ok: 'bg-brand-50 text-brand-700 ring-1 ring-brand/20', bad: 'bg-rose-50 text-rose-700 ring-1 ring-rose-200',
+      muted: 'bg-slate-100 text-slate-600', warn: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
+    };
+    return el('span', `inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${tones[tone] || tones.muted}`, text);
+  }
+
+  // ---------------------------------------------------------- health
+  async function loadHealth() {
+    const pill = $('#pill-engine');
+    const set = (ok, text, title) => {
+      pill.innerHTML = '';
+      pill.append(el('span', `w-1.5 h-1.5 rounded-full ${ok ? 'bg-emerald-400' : 'bg-rose-400'}`), document.createTextNode(text));
+      pill.title = title;
+    };
+    try {
+      const h = await (await fetch('/api/health')).json();
+      const ok = h.status === 'ok';
+      set(ok, `Engine: ${h.engine || 'RapidOCR (Local CPU)'}${ok ? '' : ' · unavailable'}`,
+        ok ? "All OCR runs on this machine's CPU — nothing leaves the workstation" : 'OCR models failed to load — see the server log');
+    } catch {
+      set(false, 'Engine: backend offline', 'Cannot reach the Dhanam OCR server on this machine');
+    }
+  }
+
+  // ---------------------------------------------------------- file slots
+  async function setFile(slotName, file) {
+    if (!file) return;
+    if (!ACCEPT.test(file.name)) return toast('Unsupported file. Use JPG, PNG, WEBP or PDF.', 'error');
+    if (file.size > MAX_MB * 1048576) return toast(`File exceeds ${MAX_MB} MB.`, 'error');
+    const slot = state.slots[slotName];
+    if (slot.url) URL.revokeObjectURL(slot.url);
+    Object.assign(slot, blankSlot(), { file, kind: /\.pdf$/i.test(file.name) ? 'pdf' : 'image' });
+    clearPreviewCache(slotName);
+    showLoading(true);
+    try {
+      if (slot.kind === 'pdf') {
+        if (!window.pdfjsLib) throw new Error('PDF.js failed to load (offline?)');
+        const buf = await file.arrayBuffer();
+        slot.pdf = await pdfjsLib.getDocument({ data: buf, isEvalSupported: false }).promise;
+        slot.pages = slot.pdf.numPages;
+      } else {
+        slot.url = URL.createObjectURL(file);
+        slot.img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Cannot decode image')); i.src = slot.url; });
+      }
+    } catch (e) {
+      Object.assign(slot, blankSlot());
+      showLoading(false);
+      renderSlots();
+      return toast(`Preview failed: ${e.message}`, 'error');
+    }
+    showLoading(false);
+    renderSlots();
+    switchTab(slotName);
+    clearResult();
+  }
+
+  function clearSlot(slotName) {
+    const slot = state.slots[slotName];
+    if (slot.url) URL.revokeObjectURL(slot.url);
+    if (slot.pdf) slot.pdf.destroy();
+    state.slots[slotName] = blankSlot();
+    clearPreviewCache(slotName);
+    renderSlots();
+    render();
+  }
+
+  function clearPreviewCache(slotName) {
+    for (const [k, v] of state.previewCache) if (k.startsWith(slotName + '|')) { URL.revokeObjectURL(v.src); state.previewCache.delete(k); }
+  }
+
+  function renderSlots() {
+    for (const dz of $$('.dropzone[data-slot="front"], .dropzone[data-slot="back"]')) {
+      const s = state.slots[dz.dataset.slot];
+      const info = $('.slot-info', dz);
+      const clr = $('.slot-clear', dz);
+      if (s.file) {
+        info.textContent = `${s.file.name} · ${fmtSize(s.file.size)}${s.kind === 'pdf' ? ` · ${s.pages} page${s.pages > 1 ? 's' : ''}` : ''}`;
+        info.className = 'slot-info text-xs text-brand-700 truncate font-medium';
+        clr.classList.remove('hidden');
+        dz.classList.add('border-brand', 'bg-brand-50/40');
+      } else {
+        info.textContent = dz.dataset.slot === 'front' ? 'Drop JPG, PNG, WEBP or multi-page PDF, or click to browse' : 'Aadhaar / Voter ID / DL back side';
+        info.className = 'slot-info text-xs text-slate-500 truncate';
+        clr.classList.add('hidden');
+        dz.classList.remove('border-brand', 'bg-brand-50/40');
+      }
+    }
+    $('#btn-extract').disabled = !state.slots.front.file || state.busy;
+  }
+
+  function wireDropzone(dz) {
+    const input = $('input[type=file]', dz);
+    const target = () => dz.dataset.slot === 'auto' ? (!state.slots.front.file || state.active === 'front' ? 'front' : 'back') : dz.dataset.slot;
+    if (input) {
+      dz.addEventListener('click', (e) => { if (!e.target.closest('.slot-clear')) input.click(); });
+      dz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+      input.addEventListener('change', () => { setFile(target(), input.files[0]); input.value = ''; });
+      $('.slot-clear', dz).addEventListener('click', (e) => { e.stopPropagation(); clearSlot(dz.dataset.slot); clearResult(); });
+    }
+    ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.add('dz-active'); }));
+    ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('dz-active'); }));
+    dz.addEventListener('drop', (e) => {
+      const files = Array.from(e.dataTransfer.files || []);
+      if (!files.length) return;
+      if (dz.dataset.slot === 'auto' && files.length > 1) { setFile('front', files[0]).then(() => setFile('back', files[1])); return; }
+      setFile(target(), files[0]);
+    });
+  }
+  // prevent the browser from opening files dropped outside zones
+  ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => e.preventDefault()));
+
+  // ---------------------------------------------------------- previewer
+  const canvas = $('#canvas');
+  const viewer = $('#viewer');
+  function showLoading(on) { $('#viewer-loading').classList.toggle('hidden', !on); }
+
+  function switchTab(name) {
+    state.active = name;
+    $$('.tab').forEach((t) => {
+      const on = t.dataset.tab === name;
+      t.className = `tab px-3 py-1.5 rounded-md ${on ? 'bg-white shadow-sm' : 'text-slate-500'}`;
+    });
+    render();
+  }
+
+  async function processedPreview(slotName, slot) {
+    const enhance = $('#opt-enhance').checked;
+    const mode = ['general', 'cheque'].includes($('#doc-type').value) ? $('#doc-type').value : 'standard';
+    const key = `${slotName}|${slot.page}|${slot.rotation}|${enhance}|${mode}`;
+    if (state.previewCache.has(key)) return state.previewCache.get(key);
+    const fd = new FormData();
+    fd.append('file', slot.file);
+    fd.append('page', slot.page);
+    fd.append('rotation', slot.rotation);
+    fd.append('enhance', enhance);
+    fd.append('mode', mode);
+    const r = await fetch('/api/preview', { method: 'POST', body: fd });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    const src = URL.createObjectURL(await r.blob());
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const entry = { src, img };
+    state.previewCache.set(key, entry);
+    return entry;
+  }
+
+  async function render() {
+    const token = ++state.renderToken;
+    const slot = state.slots[state.active];
+    const has = !!slot.file;
+    $('#viewer-empty').classList.toggle('hidden', has);
+    canvas.classList.toggle('hidden', !has);
+    $('#pg-info').textContent = has ? `${slot.page + 1} / ${slot.pages}` : '– / –';
+    $('#pg-prev').disabled = !has || slot.page <= 0;
+    $('#pg-next').disabled = !has || slot.page >= slot.pages - 1;
+    ['#zm-in', '#zm-out', '#zm-reset', '#rot'].forEach((s) => ($(s).disabled = !has));
+    $('#zm-info').textContent = Math.round(state.zoom * 100) + '%';
+    $('#foot-file').textContent = has ? `${state.active === 'front' ? 'Front' : 'Back'} · ${slot.file.name}` : (state.active === 'back' ? 'No back side uploaded (optional)' : 'No file loaded');
+    $('#foot-meta').textContent = has ? `${slot.kind.toUpperCase()} · rotation ${slot.rotation}°${state.processed ? ' · preprocessed' : ''}` : '';
+    if (!has) return;
+
+    const availW = Math.max(200, viewer.clientWidth - 32);
+    const dpr = window.devicePixelRatio || 1;
+    const ctx = canvas.getContext('2d');
+    try {
+      if (state.processed) {
+        showLoading(true);
+        const { img } = await processedPreview(state.active, slot);
+        if (token !== state.renderToken) return;
+        const scale = (availW / img.naturalWidth) * state.zoom;
+        const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+        sizeCanvas(w, h, dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.drawImage(img, 0, 0, w, h);
+      } else if (slot.kind === 'pdf') {
+        showLoading(true);
+        const page = await slot.pdf.getPage(slot.page + 1);
+        if (token !== state.renderToken) return;
+        const base = page.getViewport({ scale: 1, rotation: (page.rotate + slot.rotation) % 360 });
+        const scale = (availW / base.width) * state.zoom;
+        const vp = page.getViewport({ scale: scale * dpr, rotation: (page.rotate + slot.rotation) % 360 });
+        canvas.width = vp.width; canvas.height = vp.height;
+        canvas.style.width = vp.width / dpr + 'px'; canvas.style.height = vp.height / dpr + 'px';
+        if (state.pdfTask) { try { state.pdfTask.cancel(); } catch {} }
+        state.pdfTask = page.render({ canvasContext: ctx, viewport: vp });
+        await state.pdfTask.promise.catch(() => {});
+      } else {
+        const img = slot.img;
+        const rot = slot.rotation;
+        const swap = rot % 180 !== 0;
+        const nw = swap ? img.naturalHeight : img.naturalWidth;
+        const nh = swap ? img.naturalWidth : img.naturalHeight;
+        const scale = (availW / nw) * state.zoom;
+        const w = nw * scale, h = nh * scale;
+        sizeCanvas(w, h, dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        const dw = img.naturalWidth * scale, dh = img.naturalHeight * scale;
+        ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
+      }
+      if (token === state.renderToken) drawOverlay(slot);
+    } catch (e) {
+      if (token === state.renderToken) toast(`Preview error: ${e.message || e}`, 'error');
+    } finally {
+      if (token === state.renderToken) showLoading(false);
+    }
+  }
+  // ---------------------------------------------------------- OCR bounding-box overlay
+  const BLOCK_STYLE = {
+    heading: ['rgba(99,102,241,.16)', '#6366F1'],
+    paragraph: ['rgba(14,165,233,.08)', '#0EA5E9'],
+    table: ['rgba(245,158,11,.14)', '#F59E0B'],
+  };
+  function layoutPageFor(slotName, pageIdx) {
+    const lps = state.result?.layout_pages;
+    if (!lps) return null;
+    const sides = slotName === 'front' ? ['document', 'front'] : ['back'];
+    return lps.find((p) => sides.includes(p.side) && p.page === pageIdx + 1) || null;
+  }
+  function drawOverlay(slot) {
+    const on = $('#opt-boxes').checked && !$('#opt-boxes').disabled;
+    $('#foot-legend').classList.toggle('hidden', !on);
+    $('#foot-legend').classList.toggle('inline-flex', on);
+    if (!on) return;
+    const lp = layoutPageFor(state.active, slot.page);
+    if (!lp) { $('#foot-meta').textContent += ' · no OCR boxes for this page'; return; }
+    if (slot.rotation !== (state.extractRot?.[state.active] ?? 0)) {
+      $('#foot-meta').textContent += ' · rotation changed since extraction: boxes hidden';
+      return;
+    }
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height, dpr = window.devicePixelRatio || 1;
+    // Preprocessed view shows the warped page -> processed coords; otherwise project onto the photo.
+    const pts = (o) => state.processed
+      ? o.quad.map(([x, y]) => [(x / lp.width) * W, (y / lp.height) * H])
+      : (o.src_quad || []).map(([x, y]) => [x * W, y * H]);
+    const poly = (p) => { ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); };
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const b of lp.blocks) {
+      const p = pts(b);
+      if (p.length < 4) continue;
+      const [fill, stroke] = BLOCK_STYLE[b.type] || BLOCK_STYLE.paragraph;
+      poly(p); ctx.fillStyle = fill; ctx.fill();
+      ctx.setLineDash([6 * dpr, 4 * dpr]); ctx.lineWidth = 1.5 * dpr; ctx.strokeStyle = stroke; ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.lineWidth = Math.max(1, 1.2 * dpr);
+    ctx.strokeStyle = 'rgba(5,150,105,.9)';
+    for (const bx of lp.boxes) {
+      const p = pts(bx);
+      if (p.length < 4) continue;
+      poly(p); ctx.stroke();
+    }
+    ctx.restore();
+    $('#foot-meta').textContent += ` · ${lp.boxes.length} OCR boxes · ${lp.blocks.length} blocks`;
+  }
+
+  function sizeCanvas(w, h, dpr) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  }
+
+  // ---------------------------------------------------------- extraction
+  async function extract() {
+    if (!state.slots.front.file || state.busy) return;
+    state.busy = true;
+    renderSlots();
+    $('#result-empty').classList.add('hidden');
+    $('#result').classList.add('hidden');
+    $('#result-busy').classList.remove('hidden');
+    $('#extract-label').textContent = 'Extracting…';
+    $('#extract-icon').classList.add('spin');
+    const t0 = performance.now();
+    const timer = setInterval(() => ($('#busy-timer').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s'), 100);
+
+    const fd = new FormData();
+    fd.append('file', state.slots.front.file);
+    if (state.slots.back.file) fd.append('back', state.slots.back.file);
+    fd.append('doc_type', $('#doc-type').value);
+    fd.append('mask_aadhaar', $('#opt-mask').checked);
+    fd.append('enhance', $('#opt-enhance').checked);
+    fd.append('front_rotation', state.slots.front.rotation);
+    fd.append('back_rotation', state.slots.back.rotation);
+    try {
+      const r = await fetch('/api/extract', { method: 'POST', body: fd });
+      const j = await r.json().catch(() => ({ detail: r.statusText }));
+      if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Extraction failed');
+      state.result = j;
+      state.original = { ...j.fields };
+      state.fields = { ...j.fields };
+      // several documents in one upload (multi-cheque): each item keeps its own edits
+      state.items = (j.items && j.items.length > 1)
+        ? j.items.map((it) => ({ ...it, original: { ...it.fields }, fields: { ...it.fields } })) : null;
+      state.itemIdx = 0;
+      if (state.items) { state.fields = state.items[0].fields; state.original = state.items[0].original; }
+      state.genOriginal = state.genText = j.exact_markdown ?? j.extracted_text ?? '';
+      state.extractRot = { front: state.slots.front.rotation, back: state.slots.back.rotation };
+      showResult();
+      toast(`Extracted ${j.doc_type_label} in ${(j.elapsed_ms / 1000).toFixed(1)} s`, 'ok');
+    } catch (e) {
+      $('#result-empty').classList.remove('hidden');
+      toast(e.message, 'error');
+    } finally {
+      clearInterval(timer);
+      state.busy = false;
+      $('#result-busy').classList.add('hidden');
+      $('#extract-label').textContent = 'Extract Data';
+      $('#extract-icon').classList.remove('spin');
+      renderSlots();
+    }
+  }
+
+  const isGeneral = () => state.result?.document_type === 'GENERAL';
+  const countWords = (t) => ((t || '').match(/\S+/g) || []).length;
+  const plural = (n, w) => `${n.toLocaleString('en-IN')} ${w}${n === 1 ? '' : 's'}`;
+
+  function selectItem(i) {
+    state.itemIdx = i;
+    state.fields = state.items[i].fields;
+    state.original = state.items[i].original;
+    showResult();
+  }
+
+  function renderItemTabs() {
+    const box = $('#item-tabs');
+    box.innerHTML = '';
+    box.classList.toggle('hidden', !state.items);
+    if (!state.items) return;
+    box.append(el('span', 'text-xs text-slate-500 mr-1', `${state.items.length} ${state.result.doc_type === 'cheque' ? 'cheques' : 'documents'} found:`));
+    state.items.forEach((it, i) => {
+      const on = i === state.itemIdx;
+      const edited = Object.keys(it.fields).some((k) => (it.fields[k] || '') !== (it.original[k] || ''));
+      const b = el('button', `px-2.5 py-1 rounded-md text-xs font-medium border ${on ? 'bg-navy text-white border-navy' : 'bg-white text-slate-600 border-slate-300 hover:border-brand'}`,
+        (it.label || `Item ${i + 1}`).replace(/ of \d+$/, '') + (edited ? ' •' : ''));
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(on));
+      b.addEventListener('click', () => selectItem(i));
+      box.append(b);
+    });
+  }
+
+  function clearResult() {
+    state.items = null;
+    state.itemIdx = 0;
+    if ($('#item-tabs')) { $('#item-tabs').innerHTML = ''; $('#item-tabs').classList.add('hidden'); }
+    state.result = state.original = state.fields = null;
+    state.genOriginal = state.genText = '';
+    const bx = $('#opt-boxes');
+    bx.checked = false; bx.disabled = true;
+    $('#lbl-boxes').title = 'Available after a General Text extraction';
+    if (state.slots[state.active].file) render();
+    $('#result').classList.add('hidden');
+    $('#result-empty').classList.remove('hidden');
+    $('#badges').innerHTML = '';
+    $$('.export-btn').forEach((b) => (b.disabled = true));
+  }
+
+  function displayValue(k, v) {
+    if (k === 'aadhaar_number' && $('#opt-mask').checked) return maskAadhaar(v);
+    return v;
+  }
+
+  function showResult() {
+    const j = state.result;
+    // badges
+    const b = $('#badges');
+    b.innerHTML = '';
+    b.append(badge(j.doc_type_label + (j.auto_detected ? ' · auto' : ''), 'navy'));
+    const cur = state.items ? state.items[state.itemIdx] : null;
+    if (cur) b.append(badge(cur.label, 'warn'));
+    const conf = cur ? cur.confidence : j.confidence;
+    if (isGeneral()) {
+      const st = j.stats || {};
+      b.append(badge(st.layout_type || 'Single Column', 'ok'));
+      b.append(badge(plural(st.blocks || 0, 'block'), 'muted'));
+      if (st.tables) b.append(badge(plural(st.tables, 'table'), 'warn'));
+    }
+    b.append(badge(`${conf}% ${isGeneral() ? 'OCR ' : ''}confidence`, conf >= 75 ? 'ok' : conf >= 50 ? 'warn' : 'bad'));
+    for (const v of (cur ? cur.validations : j.validations)) b.append(badge(`${v.ok ? '✓' : '✗'} ${v.label}`, v.ok ? 'ok' : 'bad'));
+    if (j.doc_type === 'aadhaar' && $('#opt-mask').checked) b.append(badge('UIDAI masked', 'muted'));
+    const srcs = [...new Set(j.pages.map((p) => p.source))];
+    b.append(badge(`${srcs.includes('digital-text') ? 'Digital text' : 'OCR'}${srcs.length > 1 ? ' + OCR' : ''} · ${(j.elapsed_ms / 1000).toFixed(1)}s`, 'muted'));
+
+    // warnings
+    const w = $('#warnings');
+    w.innerHTML = '';
+    const warns = cur ? [...new Set([...(j.warnings || []).filter((m) => !/cheque leaves found/.test(m)), ...(cur.warnings || [])])] : (j.warnings || []);
+    warns.forEach((m) => w.append(el('div', '', '⚠ ' + m)));
+    w.classList.toggle('hidden', !warns.length);
+    renderItemTabs();
+
+    $('#general-card').classList.toggle('hidden', !isGeneral());
+    const hasBoxes = isGeneral() && (j.layout_pages || []).some((p) => p.boxes && p.boxes.length);
+    const bxo = $('#opt-boxes');
+    bxo.disabled = !hasBoxes;
+    if (!hasBoxes) bxo.checked = false;
+    $('#lbl-boxes').title = hasBoxes ? 'Overlay every detected OCR line and layout block on the preview' : 'Available after a General Text extraction';
+    $('#kv-card').classList.toggle('hidden', isGeneral());
+    if (isGeneral()) renderGeneral(); else renderFields();
+    renderRaw();
+    $('#result').classList.remove('hidden');
+    $('#result-empty').classList.add('hidden');
+    $$('.export-btn').forEach((x) => (x.disabled = false));
+  }
+
+  function renderFields() {
+    const tbody = $('#fields');
+    tbody.innerHTML = '';
+    const labels = state.result.field_labels;
+    Object.keys(labels).forEach((k, i) => {
+      const tr = el('tr', i % 2 ? 'bg-slatebg/70' : '');
+      const th = el('td', 'px-3 py-2 align-top');
+      th.append(el('div', 'text-xs font-semibold text-slate-700', labels[k]));
+      th.append(el('div', 'text-[10px] text-slate-400 font-mono', k));
+      const td = el('td', 'px-3 py-2');
+      const wrap = el('div', 'flex items-start gap-2');
+      const multi = MULTILINE.has(k);
+      const input = el(multi ? 'textarea' : 'input', 'field-input w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-sm font-medium text-navy placeholder:text-slate-300 placeholder:font-normal');
+      if (multi) input.rows = 3; else input.type = 'text';
+      input.value = displayValue(k, state.fields[k]) || '';
+      input.placeholder = 'Not found — enter manually';
+      input.spellcheck = false;
+      input.setAttribute('aria-label', labels[k]);
+      const icon = el('span', 'mt-1.5 w-4 text-center text-xs shrink-0');
+      const check = () => {
+        const v = input.value.trim();
+        const fn = VALIDATORS[k];
+        input.classList.remove('border-rose-300', 'bg-rose-50/50', 'border-amber-300');
+        if (!v) { icon.textContent = '○'; icon.className = 'mt-1.5 w-4 text-center text-xs shrink-0 text-slate-300'; icon.title = 'Empty'; return; }
+        if (!fn) { icon.textContent = ''; return; }
+        const ok = fn(v);
+        icon.textContent = ok ? '✓' : '!';
+        icon.className = `mt-1.5 w-4 text-center text-xs shrink-0 font-bold ${ok ? 'text-brand' : 'text-rose-500'}`;
+        icon.title = (ok ? 'Valid: ' : 'Check: ') + (VALIDATOR_HINT[k] || '');
+        if (!ok) input.classList.add('border-rose-300', 'bg-rose-50/50');
+      };
+      input.addEventListener('input', () => {
+        let v = input.value;
+        if (['pan_number', 'epic_number', 'ifsc_code', 'gstin', 'dl_number', 'blood_group', 'passport_number', 'employee_pan', 'employer_tan', 'cin'].includes(k)) { const p = input.selectionStart; input.value = v = v.toUpperCase(); input.setSelectionRange(p, p); }
+        state.fields[k] = v.trim() || null;
+        check();
+        updateEditStatus();
+        if (state.items) renderItemTabs();
+      });
+      check();
+      wrap.append(input, icon);
+      td.append(wrap);
+      tr.append(th, td);
+      tbody.append(tr);
+    });
+    updateEditStatus();
+  }
+
+  // ---------------------------------------------------------- layout Markdown (mirrors backend/layout_reconstructor.py)
+  const SEP_ROW = /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/;
+  const HR = /^(-{3,}|\*{3,}|_{3,})$/;
+  const unescapeMd = (s) => (/^\\[#|\-*_]/.test(s) ? s.slice(1) : s);
+  function splitCells(row) {
+    let s = row.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    return s.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+  }
+  function parseMarkdown(md) {
+    const blocks = []; let para = [], table = [];
+    const flush = () => {
+      if (para.length) blocks.push({ type: 'paragraph', lines: para });
+      if (table.length) { const n = Math.max(...table.map((r) => r.length)); blocks.push({ type: 'table', rows: table.map((r) => r.concat(Array(n - r.length).fill(''))) }); }
+      para = []; table = [];
+    };
+    for (const raw of (md || '').replace(/\r\n/g, '\n').split('\n')) {
+      const st = raw.trim();
+      if (!st) { flush(); continue; }
+      const m = st.match(/^(#{1,6})\s+(.*)$/);
+      if (m) { flush(); blocks.push({ type: 'heading', level: m[1].length, text: m[2].trim() }); continue; }
+      if (HR.test(st)) { flush(); blocks.push({ type: 'page_break' }); continue; }
+      if (st.startsWith('|')) {
+        if (para.length) { blocks.push({ type: 'paragraph', lines: para }); para = []; }
+        if (!SEP_ROW.test(st)) table.push(splitCells(st));
+        continue;
+      }
+      if (table.length) flush();
+      para.push(unescapeMd(raw.replace(/\s+$/, '')));
+    }
+    flush();
+    return blocks;
+  }
+  function tableToText(rows) {
+    const n = Math.max(...rows.map((r) => r.length));
+    const w = Array.from({ length: n }, (_, c) => Math.max(...rows.map((r) => (r[c] || '').length)));
+    return rows.map((r) => r.map((c, i) => (c || '').padEnd(w[i])).join('   ').replace(/\s+$/, '')).join('\n');
+  }
+  function mdToText(md) {
+    return parseMarkdown(md).map((b) => b.type === 'heading' ? b.text : b.type === 'paragraph' ? b.lines.join('\n')
+      : b.type === 'table' ? tableToText(b.rows) : null).filter((x) => x !== null).join('\n\n');
+  }
+  function renderFormatted(md) {
+    const root = $('#gen-formatted');
+    root.innerHTML = '';
+    const blocks = parseMarkdown(md);
+    if (!blocks.length) { root.append(el('p', 'empty', 'No text found on this page.')); return; }
+    let page = 1;
+    for (const b of blocks) {
+      if (b.type === 'heading') root.append(el('h2', '', b.text));
+      else if (b.type === 'paragraph') root.append(el('p', '', b.lines.join('\n')));
+      else if (b.type === 'page_break') root.append(el('div', 'pg-break', `Page ${++page}`));
+      else if (b.type === 'table') {
+        const t = el('table'), th = el('thead'), tb = el('tbody'), hr = el('tr');
+        b.rows[0].forEach((c) => hr.append(el('th', '', c)));
+        th.append(hr);
+        b.rows.slice(1).forEach((r) => { const tr = el('tr'); r.forEach((c) => tr.append(el('td', '', c))); tb.append(tr); });
+        t.append(th, tb);
+        const wrap = el('div', 'overflow-x-auto'); wrap.append(t); root.append(wrap);
+      }
+    }
+  }
+
+  const genEdited = () => state.genText !== state.genOriginal;
+  const genPlain = () => (!genEdited() && state.result?.plain_text != null ? state.result.plain_text : mdToText(state.genText));
+  const displayMd = () => ($('#opt-mask').checked ? maskInText(state.genText) : state.genText);
+
+  function setGenView(view) {
+    state.genView = view;
+    $$('.gview').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.gview === view)));
+    $('#gen-formatted').classList.toggle('hidden', view !== 'formatted');
+    $('#gen-text').classList.toggle('hidden', view !== 'markdown');
+    if (view === 'formatted') renderFormatted(displayMd());
+    $('#btn-copy-text').lastChild.textContent = view === 'markdown' ? ' Copy Markdown' : ' Copy Text';
+  }
+
+  function renderGeneral() {
+    $('#gen-text').value = displayMd();
+    $('#gen-layout').textContent = state.result.stats?.layout_type || 'Single Column';
+    setGenView(state.genView || 'formatted');
+    updateGeneralCounts();
+    updateEditStatus();
+  }
+
+  function updateGeneralCounts() {
+    const st = state.result.stats || {};
+    const text = genPlain();
+    const lines = genEdited() ? text.split('\n').filter((l) => l.trim()).length : (st.lines ?? state.result.line_count ?? 0);
+    $('#gen-lines').textContent = plural(lines, 'line');
+    $('#gen-words').textContent = plural(genEdited() ? countWords(text) : (st.words ?? countWords(text)), 'word');
+  }
+
+  function updateEditStatus() {
+    if (isGeneral()) {
+      const edited = state.genText !== state.genOriginal;
+      $('#edit-status').textContent = edited ? 'Text edited by operator — exports use the edited text.' : 'Text shown exactly as extracted (reading order reconstructed).';
+      $('#btn-revert').classList.toggle('hidden', !edited);
+      return;
+    }
+    const changed = Object.keys(state.fields).filter((k) => (state.fields[k] || '') !== (state.original[k] || ''));
+    $('#edit-status').textContent = changed.length ? `${changed.length} field${changed.length > 1 ? 's' : ''} edited by operator — exports use the edited values.` : 'Fields shown exactly as extracted.';
+    $('#btn-revert').classList.toggle('hidden', !changed.length);
+  }
+
+  function renderRaw() {
+    const raw = state.result.raw_text || '';
+    $('#raw-text').textContent = $('#opt-mask').checked ? maskInText(raw) : raw;
+  }
+
+  // ---------------------------------------------------------- export
+  async function doExport(fmt, btn) {
+    if (!state.result) return;
+    const fields = { ...state.fields };
+    const mask = $('#opt-mask').checked;
+    if (mask && fields.aadhaar_number) fields.aadhaar_number = maskAadhaar(fields.aadhaar_number);
+    const payload = { doc_type: state.result.doc_type, fields, validations: state.result.validations, mask_aadhaar: mask, source_filename: state.slots.front.file?.name };
+    if (state.items) {
+      payload.items = state.items.map((it) => ({ ...it.fields }));
+      payload.fields = { ...state.items[0].fields };
+      payload.validations = [];
+    }
+    if (isGeneral()) {
+      payload.fields = {};
+      payload.validations = [];
+      payload.exact_markdown = mask ? maskInText(state.genText) : state.genText;
+      // exact layout text (original spacing) only while unedited; otherwise derived from the Markdown
+      payload.plain_text = genEdited() ? null : (mask ? maskInText(state.result.plain_text || '') : state.result.plain_text);
+      payload.line_count = genEdited() ? null : (state.result.stats?.lines ?? state.result.line_count);
+      payload.layout_type = state.result.stats?.layout_type || null;
+    }
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    try {
+      const r = await fetch(`/api/export/${fmt}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || 'Export failed');
+      const blob = await r.blob();
+      const cd = r.headers.get('Content-Disposition') || '';
+      const name = (cd.match(/filename="([^"]+)"/) || [])[1] || `dhanam_ocr.${fmt}`;
+      const a = el('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.append(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast(`Downloaded ${name}`, 'ok');
+    } catch (e) {
+      toast(e.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = label;
+    }
+  }
+
+  // ---------------------------------------------------------- wiring
+  $$('.dropzone').forEach(wireDropzone);
+  $$('.tab').forEach((t) => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+  $('#pg-prev').addEventListener('click', () => { const s = state.slots[state.active]; if (s.page > 0) { s.page--; render(); } });
+  $('#pg-next').addEventListener('click', () => { const s = state.slots[state.active]; if (s.page < s.pages - 1) { s.page++; render(); } });
+  $('#zm-in').addEventListener('click', () => { state.zoom = Math.min(5, +(state.zoom * 1.25).toFixed(3)); render(); });
+  $('#zm-out').addEventListener('click', () => { state.zoom = Math.max(0.2, +(state.zoom / 1.25).toFixed(3)); render(); });
+  $('#zm-reset').addEventListener('click', () => { state.zoom = 1; render(); });
+  $('#rot').addEventListener('click', () => { const s = state.slots[state.active]; s.rotation = (s.rotation + 90) % 360; render(); });
+  $('#opt-processed').addEventListener('change', (e) => { state.processed = e.target.checked; render(); });
+  $('#opt-enhance').addEventListener('change', () => { if (state.processed) render(); });
+  $('#opt-mask').addEventListener('change', (e) => {
+    if (!state.result) return;
+    if (!e.target.checked && state.result.masked) toast('Masked at extraction. Re-run extraction with masking off to reveal the full number.');
+    showResult();
+  });
+  $('#btn-extract').addEventListener('click', extract);
+  $('#btn-revert').addEventListener('click', () => {
+    if (isGeneral()) { state.genText = state.genOriginal; renderGeneral(); return; }
+    if (state.items) {
+      const it = state.items[state.itemIdx];
+      it.fields = { ...it.original }; state.fields = it.fields; renderFields(); renderItemTabs(); return;
+    }
+    state.fields = { ...state.original }; renderFields();
+  });
+  $('#gen-text').addEventListener('input', (e) => { state.genText = e.target.value; updateGeneralCounts(); updateEditStatus(); });
+  $$('.gview').forEach((b) => b.addEventListener('click', () => setGenView(b.dataset.gview)));
+  $('#btn-copy-text').addEventListener('click', async () => {
+    const asMd = state.genView === 'markdown';
+    const text = asMd ? displayMd() : ($('#opt-mask').checked ? maskInText(genPlain()) : genPlain());
+    try { await navigator.clipboard.writeText(text); toast(`Copied ${asMd ? 'Markdown' : 'text'} · ${plural(countWords(text), 'word')}`, 'ok'); }
+    catch { toast('Clipboard unavailable — select the text and press Ctrl+C', 'error'); }
+  });
+  $('#opt-boxes').addEventListener('change', () => render());
+  $('#doc-type').addEventListener('change', () => {
+    const t = $('#doc-type').value;
+    const HINTS = {
+      general: 'Book pages · letters · notices · notes · receipts',
+      aadhaar: 'Front + back · last 4 digits only (UIDAI)',
+      passport: 'Front: photo page · Back: last (address) page',
+      utility_bill: 'Bill must be dated within the last 3 months',
+      photo: 'No OCR — kept as image', signature: 'No OCR — kept as image',
+    };
+    const fileOnly = $('#doc-type').selectedOptions[0]?.parentElement?.label?.startsWith('No OCR');
+    $('#doc-type-hint').textContent = HINTS[t] || (fileOnly ? 'No OCR — kept as file for review by a person'
+      : 'KYC cards · cheques · finance docs · or any page');
+    if (state.processed) render();  // preview uses the general photo pipeline
+  });
+  $('#btn-copy-raw').addEventListener('click', async (e) => {
+    e.preventDefault();
+    try { await navigator.clipboard.writeText($('#raw-text').textContent); toast('Raw text copied', 'ok'); } catch { toast('Clipboard unavailable', 'error'); }
+  });
+  $$('.export-btn').forEach((btn) => btn.addEventListener('click', () => doExport(btn.dataset.export, btn)));
+  let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(render, 150); });
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') extract();
+  });
+
+  renderSlots();
+  render();
+  loadHealth();
+})();
+</script>
+</body>
+</html>
